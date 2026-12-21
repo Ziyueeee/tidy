@@ -3,13 +3,13 @@ import SwiftUI
 struct Preferences: View {
     @ObservedObject var store: Store
     var reset: ()->Void
-    @State private var tab = "General"
+    @State private var tab = CommandLine.arguments.contains("--memory") ? "Memory" : "General"
     @State private var actionID: UUID?
     @State private var modelID: UUID?
     @State private var error = ""
     @State private var confirm = false
-    let pages = ["General","Models","Actions","Privacy"]
-    let symbols = ["gearshape","cpu","wand.and.stars","lock"]
+    let pages = ["General","Models","Actions","Memory","Privacy"]
+    let symbols = ["gearshape","cpu","wand.and.stars","brain","lock"]
     var body: some View {
         HStack(spacing:0) {
             VStack(alignment:.leading,spacing:16) {
@@ -32,6 +32,7 @@ struct Preferences: View {
                 switch tab {
                 case "Models": models
                 case "Actions": actions
+                case "Memory": MemorySettings(memory:store.memory,config:store.config)
                 case "Privacy": privacy
                 default: general
                 }
@@ -133,7 +134,7 @@ struct Preferences: View {
                 HStack { options(a) }
                 Text("Prompt").font(.headline)
                 Editor(text:a.prompt).frame(minHeight:100)
-                Playground(action:a.wrappedValue,model:store.config.models.first { $0.id == a.wrappedValue.modelID }).id(actionID)
+                Playground(memory:store.memory,action:a.wrappedValue,model:store.config.models.first { $0.id == a.wrappedValue.modelID }).id(actionID)
             }
         }
     }
@@ -171,11 +172,11 @@ struct Preferences: View {
     var privacy: some View {
         Form {
             Section("Data") {
-                Text("Only the selected text and action prompt go to your model. Cloud providers may retain requests and charge for usage. Tidy checks surrounding text locally for safe replacement.")
+                Text("Your action model receives the selection, prompt and enabled context. Screen Context can include nearby messages from other people. OCR runs locally. Images aren’t saved or uploaded. Cloud providers may retain text and charge for usage.")
                 Text("No writing history is saved. The last edit stays in memory for Undo. API keys are stored in your login Keychain.")
                 Button("Manage Keys") { tab = "Models" }
             }
-            Button("Reset Actions, Models and Keys…",role:.destructive) { confirm = true }
+            Button("Reset Settings and Disconnect Memory…",role:.destructive) { confirm = true }
                 .alert("Delete all saved settings and keys?",isPresented:$confirm) {
                     Button("Cancel",role:.cancel) {}
                     Button("Reset",role:.destructive) {
@@ -258,6 +259,7 @@ struct ModelForm: View {
     }
 }
 struct Playground: View {
+    let memory: MemoryStore
     let action: Action
     let model: Model?
     @State private var input = ""
@@ -274,7 +276,7 @@ struct Playground: View {
                 job = Task {
                     defer { if !Task.isCancelled { job = nil } }
                     do {
-                        let result = try await Chat().run(model,key:Vault.get(model.id),prompt:action.prompt,input:input)
+                        let result = try await MemoryWriter(memory:memory).run(model,key:Vault.get(model.id),prompt:action.prompt,input:input)
                         if !Task.isCancelled { output = result }
                     } catch { if !Task.isCancelled { output = error.localizedDescription } }
                 }

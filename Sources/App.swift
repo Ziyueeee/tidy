@@ -11,6 +11,7 @@ import Carbon
                 || oldValue.actions.map(\.shortcut) != config.actions.map(\.shortcut) { changed() }
         }
     }
+    let memory = MemoryStore()
     let recorder = ShortcutRecorder()
     @Published var conflicts = [String]()
     @Published var lastResult = ""
@@ -22,6 +23,8 @@ import Carbon
         config = UserDefaults.standard.data(forKey:Self.storageKey).flatMap { try? JSONDecoder().decode(Configuration.self,from:$0) } ?? .initial()
     }
     func erase() throws {
+        memory.screen = false
+        try memory.disconnect()
         for m in config.models { try Vault.set(m.id,"") }
         config = .initial()
     }
@@ -31,7 +34,7 @@ typealias Writer = Pipeline<Desktop>
 @MainActor final class App: NSObject, NSApplicationDelegate {
     let store = Store()
     let keys = Hotkeys()
-    let writer = Writer(Desktop(),Chat())
+    lazy var writer = Writer(Desktop(),MemoryWriter(memory:store.memory))
     var status: NSStatusItem!
     var settings: NSWindow?
     var panel: NSPanel?
@@ -64,6 +67,9 @@ typealias Writer = Pipeline<Desktop>
             else if let action = self.actionIDs[id] { self.run(action) }
         }
         store.checkSlack = { [weak self] in self?.checkSlack() }
+        writer.forSelection = { [memory = store.memory] snapshot in
+            MemoryWriter(memory:memory,selection:snapshot)
+        }
         writer.update = { [weak self] state in self?.show(state) }
         store.changed = { [weak self] in
             DispatchQueue.main.async { self?.refresh() }

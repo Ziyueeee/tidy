@@ -14,4 +14,6 @@ codesign --verify --strict Tidy.app
 if [[ ${1:-} == test ]]; then
     swiftc "${flags[@]}" Sources/Core.swift Sources/Mac.swift Tests/Checks.swift -o .build/Checks
     .build/Checks
+    swiftc "${flags[@]}" Sources/{Core,Mac,HipoClient,ScreenContext,Memory}.swift Tests/MemoryChecks.swift -o .build/MemoryChecks
+    .build/MemoryChecks
 fi
